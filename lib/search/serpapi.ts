@@ -1,21 +1,20 @@
 import { getJson } from 'serpapi';
 import { z } from 'zod';
 import { RESULTS_PER_CLAIM } from '@/lib/schemas';
-import type { SearchResult } from '@/lib/search/types';
+import type { SearchOptions, SearchResult } from '@/lib/search/types';
 
 const TIMEOUT_MS = 15000;
 
+const resultItemSchema = z.object({
+  title: z.string().optional(),
+  link: z.string().optional(),
+  snippet: z.string().optional(),
+});
+
 const serpApiResponseSchema = z.object({
   error: z.string().optional(),
-  organic_results: z
-    .array(
-      z.object({
-        title: z.string().optional(),
-        link: z.string().optional(),
-        snippet: z.string().optional(),
-      }),
-    )
-    .optional(),
+  organic_results: z.array(resultItemSchema).optional(),
+  news_results: z.array(resultItemSchema).optional(),
 });
 
 // The SDK rejects with the raw response body on HTTP errors, so pull out SerpApi's message.
@@ -31,7 +30,8 @@ function describeError(error: unknown, apiKey: string) {
   return message.split(apiKey).join('[redacted]');
 }
 
-export async function serpApiSearch(query: string): Promise<SearchResult[]> {
+// News uses Google's news vertical (tbm=nws). Country targeting uses gl, a two-letter country code.
+export async function serpApiSearch(query: string, options: SearchOptions = {}): Promise<SearchResult[]> {
   const apiKey = process.env.SERPAPI_API_KEY;
   if (!apiKey) {
     throw new Error('SERPAPI_API_KEY is not set');
@@ -45,6 +45,8 @@ export async function serpApiSearch(query: string): Promise<SearchResult[]> {
       num: RESULTS_PER_CLAIM,
       api_key: apiKey,
       timeout: TIMEOUT_MS,
+      ...(options.news ? { tbm: 'nws' } : {}),
+      ...(options.countryCode ? { gl: options.countryCode } : {}),
     });
   } catch (error) {
     throw new Error(`SerpApi request failed: ${describeError(error, apiKey)}`);
@@ -55,7 +57,8 @@ export async function serpApiSearch(query: string): Promise<SearchResult[]> {
     throw new Error(`SerpApi request failed: ${data.error.split(apiKey).join('[redacted]')}`);
   }
 
-  return (data.organic_results ?? [])
+  const items = (options.news ? data.news_results : data.organic_results) ?? [];
+  return items
     .filter((result): result is { title?: string; link: string; snippet?: string } => Boolean(result.link))
     .slice(0, RESULTS_PER_CLAIM)
     .map((result) => ({

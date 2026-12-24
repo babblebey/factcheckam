@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateText } from 'ai';
 import { verifyClaim, verifyClaims } from '@/lib/claims/verify';
-import { fetchPageTitle } from '@/lib/sources/page-title';
+import { planSearches } from '@/lib/search/plan';
 import type { SearchResult } from '@/lib/search/types';
+import { fetchPageTitle } from '@/lib/sources/page-title';
 
 vi.mock('ai', () => ({
   generateText: vi.fn(),
@@ -11,6 +12,12 @@ vi.mock('ai', () => ({
 
 vi.mock('@/lib/llm', () => ({
   getModels: () => ({ extract: 'test-extract', judge: 'test-judge' }),
+}));
+
+vi.mock('@/lib/search/plan', () => ({
+  planSearches: vi.fn(async (claim: { claim: string }) => [
+    { strategy: 'general', query: claim.claim, news: false, countryCode: '' },
+  ]),
 }));
 
 vi.mock('@/lib/sources/page-title', async (importOriginal) => ({
@@ -141,6 +148,59 @@ describe('verifyClaim', () => {
     const checked = await verifyClaim(claim, vi.fn().mockResolvedValue(results));
 
     expect(checked.sources[0].title).toBe('Source A');
+  });
+
+  it('runs every planned search and merges results by URL, labelling the strategies that found each one', async () => {
+    vi.mocked(planSearches).mockResolvedValueOnce([
+      { strategy: 'support', query: 'pro query', news: false, countryCode: '' },
+      { strategy: 'oppose', query: 'con query', news: false, countryCode: '' },
+    ]);
+    const search = vi.fn(async (query: string) => (query === 'pro query' ? [results[0]] : results));
+    judged([]);
+
+    await verifyClaim(claim, search);
+
+    expect(search).toHaveBeenCalledTimes(2);
+    const prompt = vi.mocked(generateText).mock.calls[0][0].prompt as string;
+    expect(prompt).toContain('(supporting search, opposing search) Source A');
+    expect(prompt).toContain('(opposing search) Source B');
+    expect(prompt.split('URL: https://a.example/1')).toHaveLength(2);
+  });
+
+  it('passes news and country options to the search', async () => {
+    vi.mocked(planSearches).mockResolvedValueOnce([
+      { strategy: 'news', query: 'news query', news: true, countryCode: '' },
+      { strategy: 'location', query: 'local query', news: false, countryCode: 'ng' },
+    ]);
+    const search = vi.fn().mockResolvedValue([]);
+
+    await verifyClaim(claim, search);
+
+    expect(search).toHaveBeenCalledWith('news query', { news: true, countryCode: undefined });
+    expect(search).toHaveBeenCalledWith('local query', { news: false, countryCode: 'ng' });
+  });
+
+  it('keeps going when some searches fail', async () => {
+    vi.mocked(planSearches).mockResolvedValueOnce([
+      { strategy: 'support', query: 'pro query', news: false, countryCode: '' },
+      { strategy: 'oppose', query: 'con query', news: false, countryCode: '' },
+    ]);
+    const search = vi.fn(async (query: string) => {
+      if (query === 'con query') throw new Error('quota');
+      return results;
+    });
+    judged([]);
+
+    const checked = await verifyClaim(claim, search);
+
+    expect(checked.verdict).toBe('True');
+  });
+
+  it('throws when every search fails', async () => {
+    const search = vi.fn().mockRejectedValue(new Error('SerpApi request failed: quota'));
+
+    await expect(verifyClaim(claim, search)).rejects.toThrow('quota');
+    expect(generateText).not.toHaveBeenCalled();
   });
 
   it('returns Unverifiable without calling the judge when there are no results', async () => {

@@ -53,4 +53,25 @@ describe('serpApiSearch', () => {
 
     await expect(serpApiSearch('a claim')).rejects.toThrow('Invalid API key.');
   });
+
+  it('asks for Google News results and reads news_results when news is requested', async () => {
+    vi.mocked(getJson).mockResolvedValue({
+      organic_results: [{ title: 'Organic', link: 'https://organic.example' }],
+      news_results: [{ title: 'Headline', link: 'https://news.example/story', snippet: 'Story' }],
+    } as never);
+
+    const results = await serpApiSearch('a claim', { news: true });
+
+    expect(getJson).toHaveBeenCalledWith(expect.objectContaining({ tbm: 'nws' }));
+    expect(results).toEqual([{ title: 'Headline', url: 'https://news.example/story', snippet: 'Story' }]);
+  });
+
+  it('targets a country with gl when a country code is given', async () => {
+    vi.mocked(getJson).mockResolvedValue({ organic_results: [] } as never);
+
+    await serpApiSearch('a claim', { countryCode: 'ng' });
+
+    expect(getJson).toHaveBeenCalledWith(expect.objectContaining({ gl: 'ng' }));
+    expect(getJson).toHaveBeenCalledWith(expect.not.objectContaining({ tbm: expect.anything() }));
+  });
 });
