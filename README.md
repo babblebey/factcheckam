@@ -53,5 +53,5 @@ The visual language (type, colour, verdict stamps, layout) is documented in [DES
 ## Limits
 
 - Input is capped at 5,000 characters.
-- Verdicts use search snippets, not full pages.
+- Verdicts use search snippets, not full pages. Headlines come from each cited page's head, with the search title as a fallback.
 - Nothing is stored. Reports exist only in the response.

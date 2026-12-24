@@ -68,9 +68,9 @@ The stamp is the verdict as a rubber-stamp: uppercase sans, bold, widely letter-
 
 Each evidence row follows the reference: number, source title, a mono meta line, a quoted passage, and a stance tag on the right. The row opens to show the link.
 
-- **Title:** the publisher. This is the news outlet, the website or blog platform name, or the `@username` of a social media post's author. The judge takes it from the result, and the domain is used if no name is given. The page's own title shows under it when the row is expanded.
+- **Title:** the publisher. This is the news outlet, the website or blog platform name, or the `@username` of a social media post's author. The judge takes it from the result, and the domain is used if no name is given. - **Expanded title:** the page's own headline, read from its `og:title`, then its Twitter title, then `<title>`. It is shown under the row title when the row is expanded. If the page can't be read, the search result's title is used, which Google may have shortened.
 - **Meta:** `CATEGORY · CRED n`, in mono caps. The category is one of Official, Academic, Wire, Broadcast, News, Reference, Blog, Social, or Other. `CRED` is a 0 to 100 credibility score for the source in general, not for the claim. It is AI-estimated, and its tooltip says so.
-- **Quote:** a passage in italic serif, always visible. It is copied from the search snippet. If the model paraphrases instead, the snippet is shown in full.
+- **Quote:** a passage in italic serif. Collapsed, it is clamped to one line with an ellipsis. Expanded, the full quote shows and the page title and link appear below it. It is copied from the search snippet. If the model paraphrases instead, the snippet is shown in full.
 - **Stance tag:** mono caps, coloured as below.
 
 | Stance | Colour | Meaning |

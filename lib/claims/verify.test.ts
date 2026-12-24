@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateText } from 'ai';
 import { verifyClaim, verifyClaims } from '@/lib/claims/verify';
+import { fetchPageTitle } from '@/lib/sources/page-title';
 import type { SearchResult } from '@/lib/search/types';
 
 vi.mock('ai', () => ({
@@ -10,6 +11,11 @@ vi.mock('ai', () => ({
 
 vi.mock('@/lib/llm', () => ({
   getModels: () => ({ extract: 'test-extract', judge: 'test-judge' }),
+}));
+
+vi.mock('@/lib/sources/page-title', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/sources/page-title')>()),
+  fetchPageTitle: vi.fn().mockResolvedValue(null),
 }));
 
 const results: SearchResult[] = [
@@ -100,6 +106,41 @@ describe('verifyClaim', () => {
     const checked = await verifyClaim(claim, vi.fn().mockResolvedValue(withWww));
 
     expect(checked.sources[0].name).toBe('a.example');
+  });
+
+  it('uses the full page title when the page can be read', async () => {
+    vi.mocked(fetchPageTitle).mockResolvedValueOnce('The Full Headline Of The Article');
+    judged([
+      {
+        url: 'https://a.example/1',
+        name: 'Journal A',
+        stance: 'supports',
+        category: 'News',
+        credibility: 70,
+        quote: 'A says yes.',
+      },
+    ]);
+
+    const checked = await verifyClaim(claim, vi.fn().mockResolvedValue(results));
+
+    expect(checked.sources[0].title).toBe('The Full Headline Of The Article');
+  });
+
+  it('falls back to the search title when the page cannot be read', async () => {
+    judged([
+      {
+        url: 'https://a.example/1',
+        name: 'Journal A',
+        stance: 'supports',
+        category: 'News',
+        credibility: 70,
+        quote: 'A says yes.',
+      },
+    ]);
+
+    const checked = await verifyClaim(claim, vi.fn().mockResolvedValue(results));
+
+    expect(checked.sources[0].title).toBe('Source A');
   });
 
   it('returns Unverifiable without calling the judge when there are no results', async () => {

@@ -2,6 +2,7 @@ import { generateText, Output } from 'ai';
 import { getModels } from '@/lib/llm';
 import { judgementSchema, type CheckedClaim, type ExtractedClaim } from '@/lib/schemas';
 import type { SearchFn, SearchResult } from '@/lib/search/types';
+import { fetchPageTitle, headlineFor } from '@/lib/sources/page-title';
 
 const JUDGE_PROMPT = `You are a fact checker. Judge the claim using only the search results provided.
 Choose the verdict that best fits the evidence: True, Mostly True, Mixed, Mostly False, False, or Unverifiable.
@@ -56,22 +57,26 @@ export async function verifyClaim(claim: ExtractedClaim, search: SearchFn): Prom
   });
 
   // Keep only URLs that came from the search, so the model can't invent sources.
-  const sources = output.sources.flatMap((judged) => {
+  const matched = output.sources.flatMap((judged) => {
     const result = results.find((candidate) => candidate.url === judged.url);
-    if (!result) return [];
+    return result ? [{ judged, result }] : [];
+  });
 
-    return [
-      {
-        name: clean(judged.name) || hostOf(result.url),
-        title: result.title,
+  // Search titles are cut short, so read each page's own headline when it can be fetched.
+  const sources = await Promise.all(
+    matched.map(async ({ judged, result }) => {
+      const name = clean(judged.name) || hostOf(result.url);
+      return {
+        name,
+        title: headlineFor(await fetchPageTitle(result.url), name) ?? result.title,
         url: result.url,
         stance: judged.stance,
         category: judged.category,
         credibility: judged.credibility,
         quote: quoteFrom(judged.quote, result.snippet),
-      },
-    ];
-  });
+      };
+    }),
+  );
 
   return {
     ...claim,

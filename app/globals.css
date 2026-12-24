@@ -403,7 +403,7 @@ kbd {
   align-items: center;
   gap: 1.75rem;
   margin-top: 2rem;
-  padding: 1.25rem 0;
+  padding: 1.5rem 0;
   border-top: 2px solid var(--ink);
   border-bottom: 1px solid var(--rule);
 }
@@ -520,6 +520,15 @@ kbd {
   font-size: 1.05rem;
   line-height: 1.5;
   color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.evidence details[open] .ev-quote {
+  display: block;
+  overflow: visible;
 }
 
 .stance {
